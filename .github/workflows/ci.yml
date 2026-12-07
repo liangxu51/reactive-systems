@@ -258,6 +258,32 @@ jobs:
             --image=curlimages/curl:8.10.1 -- \
             curl -sf -u "$API_USERNAME:$API_PASSWORD" http://order-service:8080/actuator/health
 
+      # The browser's path, which the check above skips: frontend nginx ->
+      # api-gateway -> backend, sending no credential (the UI holds none;
+      # the gateway injects it). Both routes the UI calls must answer 200,
+      # while the same backend reached directly without a credential must
+      # still answer 401 - so a 200 here proves the gateway's injection,
+      # not an accidentally open backend. Guards against #110 regressing,
+      # e.g. a location block dropping the inherited Authorization header.
+      - name: Smoke check the UI's API path through the frontend
+        run: |
+          # --pod-running-timeout: kubectl's 1m default was too short to
+          # start this pod on a busy freshly-deployed cluster in a live run.
+          # curl -m: GET /api/orders is the SSE endpoint, and the gateway
+          # allows 1h reads, so cap each probe rather than risk a hang.
+          kubectl run smoke-ui-path --rm -i --restart=Never --namespace reactive-systems \
+            --pod-running-timeout=3m \
+            --image=curlimages/curl:8.10.1 --command -- sh -ec '
+              check() {
+                code=$(curl -s -m 15 -o /dev/null -w "%{http_code}" "$2")
+                echo "$2 -> $code (want $1)"
+                [ "$code" = "$1" ]
+              }
+              check 200 http://frontend/api/products
+              check 200 http://frontend/api/orders
+              check 401 http://order-service:8080/api/orders
+            '
+
   # secrets.* is not a valid context in a job-level `if:` (only github/
   # needs/vars/inputs are - confirmed by actionlint, which rejected an
   # earlier version of this workflow that referenced secrets.KUBE_CONFIG
