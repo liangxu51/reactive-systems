@@ -126,6 +126,24 @@ profiles:
               apiGateway.image.repository: "{{.IMAGE_REPO_api_gateway}}"
               apiGateway.image.tag: "{{.IMAGE_TAG_api_gateway}}"
 
+  # The production overlay (values-prod.yaml, #131) on the prod-like minikube
+  # cluster, which k8s/prod-like/up.sh creates with Calico, Envoy Gateway and
+  # cert-manager. Pinned to that cluster's context, so this profile can never
+  # deploy the overlay onto the dev cluster whatever kubectl's current
+  # context is. (up.sh leaves the current context as it found it, so the
+  # other profiles keep targeting the dev cluster.)
+  #
+  #   k8s/prod-like/up.sh && skaffold run -p prod-like
+  - name: prod-like
+    patches:
+      - op: add
+        path: /deploy/kubeContext
+        value: prod-like
+      - op: add
+        path: /manifests/helm/releases/0/valuesFiles
+        value:
+          - k8s/helm/reactive-systems/values-prod.yaml
+
   # Skips the monitoring stack (kube-prometheus-stack, Loki, Jaeger and the
   # exporters). They are the bulk of a cold install and are rarely what you are
   # iterating on; drop them when you want the app topology and a fast loop.
