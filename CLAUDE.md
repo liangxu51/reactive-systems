@@ -87,6 +87,8 @@ Standard npm workflow in `frontend/` — see `frontend/package.json` scripts.
 skaffold dev                       # rebuild + redeploy on save, streaming logs
 skaffold dev -p app-only           # skip the monitoring stack for a faster loop
 skaffold dev -p order-service-java # Java order-service instead of the C# one
+skaffold run --kube-context prod-like  # production overlay (values-prod.yaml) on the
+                                       # prod-like cluster; create it with k8s/prod-like/up.sh
 skaffold run                       # one-shot build and deploy
 skaffold delete                    # tear down
 ```

@@ -755,10 +755,9 @@ MongoDB's replica-set bootstrap both take longer than a warm kind cluster).
 **This job always skips today** - no `KUBE_CONFIG` secret exists in this
 repo, which is expected, not a bug. It exists so that wiring up a real
 target later is "add one repo secret," not "write a new job." This is also
-exactly where #59 (multi-environment Helm values, out of scope for this
-issue) would hook in: once `values-dev/staging/prod.yaml` exist, this job's
-`helm upgrade` gains a `-f k8s/helm/reactive-systems/values-<env>.yaml`
-flag, likely matrixed across multiple `KUBE_CONFIG_<ENV>` secrets.
+where the production overlay hooks in: #148 adds
+`-f k8s/helm/reactive-systems/values-prod.yaml` to this job's
+`helm upgrade` (see "Production overlay" below).
 
 To activate real deploys, add a repo secret named `KUBE_CONFIG` containing
 a base64-encoded kubeconfig for the target cluster:
@@ -779,6 +778,91 @@ kubectl config view --raw | base64 -w0 | gh secret set KUBE_CONFIG
   time, so every deploy there is a first install - `--atomic` genuinely
   reverts on a failed *upgrade* of an already-Ready release, but that
   specific scenario isn't exercised by this pipeline yet.
+
+## Production overlay and the prod-like cluster (#59)
+
+Production behaviour is opt-in, layered over the defaults by
+`values-prod.yaml` (epic #131):
+
+```bash
+helm upgrade --install reactive-systems . -f values-prod.yaml
+```
+
+`values.yaml` alone stays the tutorial/dev configuration. Every key the
+overlay sets must also exist in `values.yaml`, with a default that keeps
+today's behaviour, and the CI Helm guardrail (#132,
+`.github/workflows/helm-guardrail.yml`) enforces both halves of that on
+every PR:
+
+- it fails any PR that changes the **default** render, unless the PR has
+  the `render-change-approved` label;
+- it renders **with** `values-prod.yaml` and validates the result with
+  `kubeconform -strict`.
+
+To preview what the guardrail compares, run `k8s/ci/render-chart.sh .` and
+`k8s/ci/render-chart.sh . -f values-prod.yaml` from the repository root.
+The overlay starts empty: each overlay issue adds its own commented block,
+and the file's header lists them in order.
+
+### The prod-like cluster
+
+Overlay changes are verified on a second minikube cluster, `prod-like`,
+which has what production needs and the dev cluster lacks:
+
+| Component | Why |
+|---|---|
+| Calico CNI | minikube's default CNI ignores NetworkPolicy (#56); Calico enforces it |
+| Envoy Gateway | a Gateway API implementation (with the Gateway API CRDs) for the edge (#52) |
+| cert-manager | issues the edge's TLS certificates (#52) |
+
+```bash
+k8s/prod-like/up.sh                    # create or start it, install the add-ons
+skaffold run --kube-context prod-like  # build and deploy the chart + values-prod.yaml
+minikube delete -p prod-like           # tear it down
+```
+
+`up.sh` pins the Kubernetes, Envoy Gateway and cert-manager versions and is
+safe to re-run. It defaults to 6 CPUs and 12 GB of memory; override with
+`CPUS=4 MEMORY=10g k8s/prod-like/up.sh`.
+
+- **Select it with `--kube-context prod-like`, not `-p prod-like`.** The
+  context activates the `prod-like` profile, which adds `values-prod.yaml`.
+  Skaffold chooses its cluster, and which minikube Docker daemon to build
+  into, only from `--kube-context` or kubectl's current context. A
+  `kubeContext` set inside a profile is ignored for that choice, so
+  `-p prod-like` alone builds into and deploys onto whatever cluster kubectl
+  currently points at. The profile's pre-deploy hook refuses any context
+  other than `prod-like`, so that mistake stops before anything deploys.
+- **Your kubectl context is left alone.** `minikube start -p` switches the
+  current context to the new cluster, and `up.sh` switches it back, so
+  `skaffold dev` and plain `kubectl` keep targeting the dev cluster.
+- **Stop the dev cluster while you use this one** (`minikube stop`; start it
+  again later with `minikube start`). Each cluster runs the full stack, and
+  Mongo, Kafka, etcd, Prometheus and Loki all write and fsync to disk, most
+  heavily during a fresh install. On a spinning disk, two clusters at once
+  saturate it (seen: 99.6% disk utilization, a load average near 30 from
+  processes waiting on I/O, CPU mostly idle). The symptom is pods stuck in
+  `CreateContainerError` with "failed to create pod sandbox: operation
+  timeout", and Helm failing on whichever resource it waits on first,
+  typically the `kube-prom-admission-patch` Job.
+- **Expect a slow first install.** Even alone, a cold install of the full
+  stack keeps a spinning disk busy for a while: liveness probes can restart
+  Kafka and Mongo pods once or twice, and Skaffold may report the deploy as
+  failed on the first container exit. If `skaffold run` fails that way, wait
+  for the pods to settle (`kubectl --context prod-like get pods -n
+  reactive-systems -w`) before judging the deploy.
+- **Raise the host's inotify limits first (Linux).** Two clusters on one
+  machine exceed the default `fs.inotify.max_user_instances` of 128, and
+  the symptom is far from the cause: kube-proxy exits with "too many open
+  files", so Service IPs don't route and Calico times out reaching
+  `10.96.0.1`. `up.sh` checks this and stops with the fix:
+
+  ```bash
+  sudo sysctl -w fs.inotify.max_user_instances=512 fs.inotify.max_user_watches=524288
+  ```
+
+  To keep them across reboots, put both settings in a file under
+  `/etc/sysctl.d/`.
 
 ## Fixed: shipping-service Order.shippingDate bug
 

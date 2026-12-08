@@ -1,0 +1,31 @@
+# Production overlay (#131). Layer it over the defaults:
+#
+#   helm upgrade --install reactive-systems . -f values-prod.yaml
+#   skaffold run --kube-context prod-like   # the same, on the prod-like cluster
+#
+# Rules for this file:
+#
+# - Overrides only. Every key set here must also exist in values.yaml,
+#   where its default keeps today's behaviour. The tutorial/dev path
+#   deploys values.yaml alone, and CI's Helm guardrail fails any PR that
+#   changes that default render (unless labelled render-change-approved).
+# - The guardrail also renders the chart with this file and validates the
+#   result with kubeconform -strict, so a typo here fails CI, not a deploy.
+# - One commented block per feature, citing its issue, so the file reads as
+#   a list of what production turns on and why.
+# - Nothing secret. Production credentials come from pre-created Secrets
+#   referenced by name (existingSecret, #139), never from values here.
+#
+# Sections are added by the overlay issues, roughly in sprint order:
+#
+#   Sprint 1   #136 startupProbe for the JVM services
+#              #137 MongoDB 8.0 (default-render exception, not set here)
+#   Sprint 2   #56  NetworkPolicies               #138 securityContext
+#              #139 existingSecret for credentials #38  durable storage
+#   Sprint 3   #52  TLS at the edge (Gateway API + cert-manager)
+#              #57  HorizontalPodAutoscaler + PodDisruptionBudget
+#              #140 / #141 MongoDB TLS             #143 off-cluster backups
+#   Sprint 4   #145 / #146 / #147 / #150 / #42 Kafka TLS and SASL
+#
+# Until the first of those lands, this file sets nothing and the production
+# render equals the default one.

@@ -126,6 +126,40 @@ profiles:
               apiGateway.image.repository: "{{.IMAGE_REPO_api_gateway}}"
               apiGateway.image.tag: "{{.IMAGE_TAG_api_gateway}}"
 
+  # The production overlay (values-prod.yaml, #131) on the prod-like minikube
+  # cluster, which k8s/prod-like/up.sh creates with Calico, Envoy Gateway and
+  # cert-manager:
+  #
+  #   k8s/prod-like/up.sh && skaffold run --kube-context prod-like
+  #
+  # Selected by the context, not -p: Skaffold picks its context (and with it
+  # which minikube's Docker daemon to build into) from --kube-context or
+  # kubectl's current context only. A kubeContext set inside a profile -
+  # as a field or a patch - shows up in the final config but is ignored for
+  # that choice, so `skaffold run -p prod-like` built into the dev cluster's
+  # daemon and deployed there. The hook below turns that mistake into an
+  # error before anything is deployed.
+  - name: prod-like
+    activation:
+      - kubeContext: prod-like
+    patches:
+      - op: add
+        path: /manifests/helm/releases/0/valuesFiles
+        value:
+          - k8s/helm/reactive-systems/values-prod.yaml
+      - op: add
+        path: /deploy/helm/hooks
+        value:
+          before:
+            - host:
+                command:
+                  - sh
+                  - -c
+                  - >-
+                    [ "$SKAFFOLD_KUBE_CONTEXT" = prod-like ] || {
+                    echo "prod-like profile targets context '$SKAFFOLD_KUBE_CONTEXT', not prod-like;
+                    run: skaffold run --kube-context prod-like" >&2; exit 1; }
+
   # Skips the monitoring stack (kube-prometheus-stack, Loki, Jaeger and the
   # exporters). They are the bulk of a cold install and are rarely what you are
   # iterating on; drop them when you want the app topology and a fast loop.
