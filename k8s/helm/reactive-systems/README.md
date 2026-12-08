@@ -837,11 +837,20 @@ safe to re-run. It defaults to 6 CPUs and 12 GB of memory; override with
   current context to the new cluster, and `up.sh` switches it back, so
   `skaffold dev` and plain `kubectl` keep targeting the dev cluster.
 - **Stop the dev cluster while you use this one** (`minikube stop`; start it
-  again later with `minikube start`). Each cluster runs the full stack,
-  including monitoring, and two at once overload an 8-core machine. The
-  symptom is pods stuck in `CreateContainerError` with "failed to create
-  pod sandbox: operation timeout", and Helm failing on whichever resource it
-  waits on first, typically the `kube-prom-admission-patch` Job.
+  again later with `minikube start`). Each cluster runs the full stack, and
+  Mongo, Kafka, etcd, Prometheus and Loki all write and fsync to disk, most
+  heavily during a fresh install. On a spinning disk, two clusters at once
+  saturate it (seen: 99.6% disk utilization, a load average near 30 from
+  processes waiting on I/O, CPU mostly idle). The symptom is pods stuck in
+  `CreateContainerError` with "failed to create pod sandbox: operation
+  timeout", and Helm failing on whichever resource it waits on first,
+  typically the `kube-prom-admission-patch` Job.
+- **Expect a slow first install.** Even alone, a cold install of the full
+  stack keeps a spinning disk busy for a while: liveness probes can restart
+  Kafka and Mongo pods once or twice, and Skaffold may report the deploy as
+  failed on the first container exit. If `skaffold run` fails that way, wait
+  for the pods to settle (`kubectl --context prod-like get pods -n
+  reactive-systems -w`) before judging the deploy.
 - **Raise the host's inotify limits first (Linux).** Two clusters on one
   machine exceed the default `fs.inotify.max_user_instances` of 128, and
   the symptom is far from the cause: kube-proxy exits with "too many open
