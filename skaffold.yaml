@@ -128,21 +128,37 @@ profiles:
 
   # The production overlay (values-prod.yaml, #131) on the prod-like minikube
   # cluster, which k8s/prod-like/up.sh creates with Calico, Envoy Gateway and
-  # cert-manager. Pinned to that cluster's context, so this profile can never
-  # deploy the overlay onto the dev cluster whatever kubectl's current
-  # context is. (up.sh leaves the current context as it found it, so the
-  # other profiles keep targeting the dev cluster.)
+  # cert-manager:
   #
-  #   k8s/prod-like/up.sh && skaffold run -p prod-like
+  #   k8s/prod-like/up.sh && skaffold run --kube-context prod-like
+  #
+  # Selected by the context, not -p: Skaffold picks its context (and with it
+  # which minikube's Docker daemon to build into) from --kube-context or
+  # kubectl's current context only. A kubeContext set inside a profile -
+  # as a field or a patch - shows up in the final config but is ignored for
+  # that choice, so `skaffold run -p prod-like` built into the dev cluster's
+  # daemon and deployed there. The hook below turns that mistake into an
+  # error before anything is deployed.
   - name: prod-like
+    activation:
+      - kubeContext: prod-like
     patches:
-      - op: add
-        path: /deploy/kubeContext
-        value: prod-like
       - op: add
         path: /manifests/helm/releases/0/valuesFiles
         value:
           - k8s/helm/reactive-systems/values-prod.yaml
+      - op: add
+        path: /deploy/helm/hooks
+        value:
+          before:
+            - host:
+                command:
+                  - sh
+                  - -c
+                  - >-
+                    [ "$SKAFFOLD_KUBE_CONTEXT" = prod-like ] || {
+                    echo "prod-like profile targets context '$SKAFFOLD_KUBE_CONTEXT', not prod-like;
+                    run: skaffold run --kube-context prod-like" >&2; exit 1; }
 
   # Skips the monitoring stack (kube-prometheus-stack, Loki, Jaeger and the
   # exporters). They are the bulk of a cold install and are rarely what you are

@@ -2,7 +2,7 @@
 # Create the prod-like minikube cluster that the production overlay (#131)
 # is verified against, then deploy onto it with:
 #
-#   skaffold run -p prod-like
+#   skaffold run --kube-context prod-like
 #
 # It is a second minikube profile, separate from the default "minikube"
 # one the dev loop uses, so the overlay never lands on the dev cluster.
@@ -86,4 +86,4 @@ helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager \
   --wait --timeout 5m
 
 echo
-echo "prod-like cluster ready. Deploy with: skaffold run -p prod-like"
+echo "prod-like cluster ready. Deploy with: skaffold run --kube-context prod-like"

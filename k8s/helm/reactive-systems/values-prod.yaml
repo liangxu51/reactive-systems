@@ -1,7 +1,7 @@
 # Production overlay (#131). Layer it over the defaults:
 #
 #   helm upgrade --install reactive-systems . -f values-prod.yaml
-#   skaffold run -p prod-like     # the same, on the prod-like minikube cluster
+#   skaffold run --kube-context prod-like   # the same, on the prod-like cluster
 #
 # Rules for this file:
 #

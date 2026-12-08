@@ -816,20 +816,32 @@ which has what production needs and the dev cluster lacks:
 | cert-manager | issues the edge's TLS certificates (#52) |
 
 ```bash
-k8s/prod-like/up.sh            # create or start it, install the add-ons
-skaffold run -p prod-like      # build and deploy the chart + values-prod.yaml
-minikube delete -p prod-like   # tear it down
+k8s/prod-like/up.sh                    # create or start it, install the add-ons
+skaffold run --kube-context prod-like  # build and deploy the chart + values-prod.yaml
+minikube delete -p prod-like           # tear it down
 ```
 
 `up.sh` pins the Kubernetes, Envoy Gateway and cert-manager versions and is
 safe to re-run. It defaults to 6 CPUs and 12 GB of memory; override with
 `CPUS=4 MEMORY=10g k8s/prod-like/up.sh`.
 
+- **Select it with `--kube-context prod-like`, not `-p prod-like`.** The
+  context activates the `prod-like` profile, which adds `values-prod.yaml`.
+  Skaffold chooses its cluster, and which minikube Docker daemon to build
+  into, only from `--kube-context` or kubectl's current context. A
+  `kubeContext` set inside a profile is ignored for that choice, so
+  `-p prod-like` alone builds into and deploys onto whatever cluster kubectl
+  currently points at. The profile's pre-deploy hook refuses any context
+  other than `prod-like`, so that mistake stops before anything deploys.
 - **Your kubectl context is left alone.** `minikube start -p` switches the
-  current context to the new cluster; `up.sh` switches it back, and the
-  `prod-like` Skaffold profile names its context explicitly. So
-  `skaffold dev` keeps targeting the dev cluster, and the overlay can't
-  land there by accident.
+  current context to the new cluster, and `up.sh` switches it back, so
+  `skaffold dev` and plain `kubectl` keep targeting the dev cluster.
+- **Stop the dev cluster while you use this one** (`minikube stop`; start it
+  again later with `minikube start`). Each cluster runs the full stack,
+  including monitoring, and two at once overload an 8-core machine. The
+  symptom is pods stuck in `CreateContainerError` with "failed to create
+  pod sandbox: operation timeout", and Helm failing on whichever resource it
+  waits on first, typically the `kube-prom-admission-patch` Job.
 - **Raise the host's inotify limits first (Linux).** Two clusters on one
   machine exceed the default `fs.inotify.max_user_instances` of 128, and
   the symptom is far from the cause: kube-proxy exits with "too many open
