@@ -46,6 +46,13 @@ spec:
                 - |
                   set -e
                   TS=$(date +%Y%m%d%H%M%S)
+                  # The password goes to mongodump through --config, not the
+                  # URI (#112): argv is visible to anyone who can list
+                  # processes on the node. The file sits on a memory-backed
+                  # volume, readable only by this user; printf is a shell
+                  # builtin, so writing it adds nothing to argv. The URI keeps
+                  # only the (non-secret) username.
+                  (umask 077; printf "password: '%s'\n" "$BACKUP_PASSWORD" > /run/mongodump/config.yaml)
                   # replicaSet=rs0 (not just the headless Service name) so the
                   # driver runs full topology discovery instead of treating
                   # whichever pod IP it happens to resolve as a standalone -
@@ -53,7 +60,8 @@ spec:
                   # _helpers.tpl. secondaryPreferred keeps dump reads off the
                   # primary where possible.
                   mongodump \
-                    --uri="mongodb://${BACKUP_USERNAME}:${BACKUP_PASSWORD}@{{ .Values.mongodb.serviceName }}:{{ .Values.mongodb.port }}/reactive-systems?replicaSet=rs0&authSource=admin&readPreference=secondaryPreferred" \
+                    --config=/run/mongodump/config.yaml \
+                    --uri="mongodb://${BACKUP_USERNAME}@{{ .Values.mongodb.serviceName }}:{{ .Values.mongodb.port }}/reactive-systems?replicaSet=rs0&authSource=admin&readPreference=secondaryPreferred" \
                     --gzip \
                     --archive=/backup/reactive-systems-$TS.archive.gz
                   echo "wrote /backup/reactive-systems-$TS.archive.gz"
@@ -66,7 +74,13 @@ spec:
               volumeMounts:
                 - name: backup-data
                   mountPath: /backup
+                - name: mongodump-config
+                  mountPath: /run/mongodump
           volumes:
+            - name: mongodump-config
+              emptyDir:
+                medium: Memory
+                sizeLimit: 1Mi
             - name: backup-data
               persistentVolumeClaim:
                 claimName: mongo-backup-data
