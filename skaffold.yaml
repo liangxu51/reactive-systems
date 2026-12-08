@@ -82,6 +82,25 @@ manifests:
 deploy:
   helm: {}
 
+# Skaffold labels every resource it deploys with a skaffold.dev/run-id that
+# is new on each `skaffold run`/`dev` invocation, pod templates included. A
+# pod-template change is a rollout, so every invocation restarted Kafka,
+# MongoDB and Loki pod by pod (5-7 minutes on minikube) even when only an
+# app image changed - and none of them run an image Skaffold builds (#133).
+# For StatefulSets, label only the object itself, so Skaffold still tracks it
+# and nothing it can't change in place moves. Written as an allowlist: a deny
+# rule for just the pod template made Skaffold label volumeClaimTemplates
+# instead, which StatefulSets forbid changing, so every upgrade failed.
+# Deployments keep the default: Skaffold's status check and log streaming
+# find their pods by the label, and their pods restart cheaply.
+resourceSelector:
+  allow:
+    - groupKind: StatefulSet.apps
+      image:
+        - .*
+      labels:
+        - .metadata.labels
+
 profiles:
   # The chart ships with the C# order-service enabled and both Java variants
   # off (values.yaml), so those are not built by default - building images

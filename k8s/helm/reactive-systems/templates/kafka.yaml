@@ -170,6 +170,14 @@ spec:
   # not a mutation of the pre-existing kafka-broker Service, so it carries
   # no upgrade risk.
   clusterIP: None
+  # Without this, a broker's per-pod DNS name only resolves once that pod is
+  # Ready, but KRaft peers need each other's names before any of them can be:
+  # a starting broker can't form the controller quorum, so it isn't Ready,
+  # so its peers can't resolve it. On a cold start that showed up as
+  # UnknownHostException for kafka-broker-1/-2 and liveness restarts of
+  # kafka-broker-0 (#133). Same fix as mongo-db's headless Service; a
+  # mutable Service field, so it is safe on an existing release.
+  publishNotReadyAddresses: true
   selector:
     app: kafka-broker
   ports:
