@@ -48,14 +48,7 @@ spec:
               containerPort: {{ .Values.orderService.containerPort }}
           resources:
             {{- toYaml .Values.appResources.jvm | nindent 12 }}
-          readinessProbe:
-            tcpSocket:
-              port: {{ .Values.orderService.containerPort }}
-            initialDelaySeconds: 15
-          livenessProbe:
-            tcpSocket:
-              port: {{ .Values.orderService.containerPort }}
-            initialDelaySeconds: 30
+          {{- include "reactive-systems.jvmProbes" (dict "port" .Values.orderService.containerPort "root" $) | nindent 10 }}
 ---
 apiVersion: v1
 kind: Service

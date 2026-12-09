@@ -192,6 +192,23 @@ appResources:
       cpu: 500m
       memory: 384Mi
 
+# startupProbe for the JVM services (#136): order-service, order-service-vt
+# and inventory-service (see reactive-systems.jvmProbes in _helpers.tpl).
+# Off by default, so they keep the fixed initial delays (readiness 15 s,
+# liveness 30 s). values-prod.yaml turns it on. While the startup probe
+# runs, the kubelet holds off readiness and liveness, so a slow boot is
+# never killed. Once it passes, liveness uses the tighter timings below.
+startupProbe:
+  enabled: false
+  # Startup budget: periodSeconds x failureThreshold = 5 minutes. The
+  # services normally start in 35-53 s; the rest absorbs a busy node.
+  periodSeconds: 5
+  failureThreshold: 60
+  liveness:
+    # A hung service is restarted about 30 s after it stops answering.
+    periodSeconds: 10
+    failureThreshold: 3
+
 # Java/Spring WebFlux reactive baseline. Mutually exclusive with
 # orderServiceVt/orderServiceCs (see the `fail` guards in each of their
 # templates) - disabled by default now that orderServiceCs below is the

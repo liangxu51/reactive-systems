@@ -91,3 +91,43 @@ SPRING_SECURITY_USER_*.
       name: api-credentials
       key: password
 {{- end -}}
+
+{{/*
+Readiness and liveness probes for the JVM services (order-service,
+order-service-vt, inventory-service), plus the opt-in startupProbe (#136).
+Call with (dict "port" <containerPort> "root" $).
+
+The JVM services took 35-53 s to start on minikube, so without a startup
+probe the liveness probe must wait long enough for the slowest start, and a
+slower one (a busy node, a saturated disk) still gets killed mid-boot and
+restarted. With startupProbe.enabled the kubelet runs neither readiness nor
+liveness until the startup probe passes, so both drop their initial delays
+and liveness can react quickly once the service is up.
+*/}}
+{{- define "reactive-systems.jvmProbes" -}}
+{{- $sp := .root.Values.startupProbe -}}
+{{- if $sp.enabled -}}
+startupProbe:
+  tcpSocket:
+    port: {{ .port }}
+  periodSeconds: {{ $sp.periodSeconds }}
+  failureThreshold: {{ $sp.failureThreshold }}
+readinessProbe:
+  tcpSocket:
+    port: {{ .port }}
+livenessProbe:
+  tcpSocket:
+    port: {{ .port }}
+  periodSeconds: {{ $sp.liveness.periodSeconds }}
+  failureThreshold: {{ $sp.liveness.failureThreshold }}
+{{- else -}}
+readinessProbe:
+  tcpSocket:
+    port: {{ .port }}
+  initialDelaySeconds: 15
+livenessProbe:
+  tcpSocket:
+    port: {{ .port }}
+  initialDelaySeconds: 30
+{{- end }}
+{{- end -}}
