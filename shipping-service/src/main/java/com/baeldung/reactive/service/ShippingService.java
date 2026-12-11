@@ -23,8 +23,10 @@ import reactor.core.publisher.Mono;
 @Service
 public class ShippingService {
 
-    private static final LocalTime SHIPPING_WINDOW_START = LocalTime.of(10, 0);
-    private static final LocalTime SHIPPING_WINDOW_END = LocalTime.of(18, 0);
+    // Local time of the injected Clock, i.e. the JVM's default zone. In the
+    // cluster that is the chart's shippingService.timeZone (passed as TZ).
+    private static final LocalTime SHIPPING_WINDOW_START = LocalTime.of(8, 0);
+    private static final LocalTime SHIPPING_WINDOW_END = LocalTime.of(20, 0);
 
     @Autowired
     ShipmentRepository shipmentRepository;

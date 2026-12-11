@@ -278,6 +278,10 @@ shippingService:
     repository: shipping-service
     tag: ""
   replicaCount: 1
+  # IANA zone the shipping window (08:00-20:00, ShippingService) is checked
+  # in, passed to the container as TZ. Without it the container clock is
+  # UTC, which would put the window at 3am-3pm Toronto time.
+  timeZone: America/Toronto
 
 # Consumer lag monitoring (#44) - kafka-lag-exporter reads committed offsets
 # and log-end-offsets straight from the brokers/__consumer_offsets, so it

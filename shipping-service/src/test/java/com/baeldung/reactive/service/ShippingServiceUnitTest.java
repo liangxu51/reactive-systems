@@ -77,9 +77,22 @@ class ShippingServiceUnitTest {
     }
 
     @Test
+    void givenEveningTimeWithinShippingWindow_whenHandleOrder_thenShipmentSaved() {
+        LocalDate today = LocalDate.of(2026, 7, 9);
+        shippingService.clock = Clock.fixed(today.atTime(19, 59).atZone(ZONE).toInstant(), ZONE);
+
+        when(shipmentRepository.save(any(Shipment.class)))
+            .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+
+        StepVerifier.create(shippingService.handleOrder(order))
+            .assertNext(result -> assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.SUCCESS))
+            .verifyComplete();
+    }
+
+    @Test
     void givenTimeBeforeShippingWindow_whenHandleOrder_thenErrorsAndNoShipmentSaved() {
         LocalDate today = LocalDate.of(2026, 7, 9);
-        shippingService.clock = Clock.fixed(today.atTime(9, 59).atZone(ZONE).toInstant(), ZONE);
+        shippingService.clock = Clock.fixed(today.atTime(7, 59).atZone(ZONE).toInstant(), ZONE);
 
         StepVerifier.create(shippingService.handleOrder(order))
             .expectErrorMessage("The current time is off the limits to place order.")
@@ -91,7 +104,7 @@ class ShippingServiceUnitTest {
     @Test
     void givenTimeAfterShippingWindow_whenHandleOrder_thenErrorsAndNoShipmentSaved() {
         LocalDate today = LocalDate.of(2026, 7, 9);
-        shippingService.clock = Clock.fixed(today.atTime(18, 0).atZone(ZONE).toInstant(), ZONE);
+        shippingService.clock = Clock.fixed(today.atTime(20, 0).atZone(ZONE).toInstant(), ZONE);
 
         StepVerifier.create(shippingService.handleOrder(order))
             .expectErrorMessage("The current time is off the limits to place order.")
@@ -103,7 +116,7 @@ class ShippingServiceUnitTest {
     @Test
     void givenTimeAtWindowBoundaryStart_whenHandleOrder_thenTreatedAsOffLimits() {
         LocalDate today = LocalDate.of(2026, 7, 9);
-        shippingService.clock = Clock.fixed(today.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
+        shippingService.clock = Clock.fixed(today.atTime(8, 0).atZone(ZONE).toInstant(), ZONE);
 
         StepVerifier.create(shippingService.handleOrder(order))
             .expectErrorMessage("The current time is off the limits to place order.")

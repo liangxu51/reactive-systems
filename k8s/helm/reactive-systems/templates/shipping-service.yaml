@@ -35,5 +35,9 @@ spec:
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           env:
             {{- include "reactive-systems.mongoUriEnv" . | nindent 12 }}
+            # The JVM takes its default zone from TZ, and the shipping window
+            # (08:00-20:00) is checked in that zone - see values.yaml.
+            - name: TZ
+              value: {{ .Values.shippingService.timeZone | quote }}
           resources:
             {{- toYaml .Values.appResources.jvmLight | nindent 12 }}

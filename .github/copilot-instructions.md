@@ -14,7 +14,7 @@ This is a Baeldung tutorial on reactive systems in Java implementing a full-stac
 |---------|------|-------------------|
 | `order-service` | 8080 | REST entry point; orchestrates workflow via Kafka |
 | `inventory-service` | 8081 | Stock management (reserve/revert) |
-| `shipping-service` | 8082 | Shipment creation (10:00–18:00 only) |
+| `shipping-service` | 8082 | Shipment creation (08:00–20:00 only, America/Toronto by default) |
 | `frontend` | 4200 (dev) / 80 (Docker) | React UI: reactive (SSE) vs. blocking fetch demo |
 
 ## Build Commands
