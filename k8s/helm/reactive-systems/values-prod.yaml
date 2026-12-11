@@ -26,6 +26,11 @@
 #              #57  HorizontalPodAutoscaler + PodDisruptionBudget
 #              #140 / #141 MongoDB TLS             #143 off-cluster backups
 #   Sprint 4   #145 / #146 / #147 / #150 / #42 Kafka TLS and SASL
-#
-# Until the first of those lands, this file sets nothing and the production
-# render equals the default one.
+
+# --- #136 startupProbe for the JVM services -------------------------------
+# A slow JVM start is held by the startup probe (5-minute budget, see
+# values.yaml) instead of being killed by liveness. Liveness and readiness
+# then start without initial delays, and liveness restarts a hung service
+# within about 30 s.
+startupProbe:
+  enabled: true
