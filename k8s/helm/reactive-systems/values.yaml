@@ -471,7 +471,9 @@ frontend:
   image:
     repository: frontend
     tag: ""
-  containerPort: 80
+  # nginx-unprivileged can't bind ports below 1024 (#134). The Service
+  # keeps port 80, so in-cluster URLs (http://frontend/...) don't change.
+  containerPort: 8080
   servicePort: 80
   replicaCount: 1
   service:
