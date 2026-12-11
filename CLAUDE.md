@@ -13,7 +13,7 @@ This is a tutorial project for Baeldung demonstrating reactive systems in Java. 
 | `api-gateway` | 8080 | nginx gateway — the only API entry point; owns the `/api/*` routing table, injects the HTTP Basic credential upstream |
 | `order-service` | 8080 | REST API; persists orders and orchestrates the workflow |
 | `inventory-service` | 8081 | Reserves or reverts product stock |
-| `shipping-service` | 8082 | Creates shipment records (only accepts orders between 10:00–18:00); Kafka-only, no REST surface |
+| `shipping-service` | 8082 | Creates shipment records (only accepts orders between 08:00–20:00 in `shippingService.timeZone`, default America/Toronto); Kafka-only, no REST surface |
 | `frontend` | 80 (Service; container 8080) / 4200 (dev) | React UI showing reactive vs. blocking order streaming; proxies `/api/` to the gateway |
 
 **Deployment is Kubernetes-only** — the Helm chart in `k8s/helm/reactive-systems` is the single deployment artifact. There is no docker-compose path; it was removed once the Testcontainers launchers and the Skaffold loop replaced it.

@@ -56,9 +56,10 @@ bare `mongo:4.4` image needs.)
 
 ## Before a real run: the shipping window
 
-`shipping-service` only accepts orders between 10:00-18:00 **server clock**
-(`ShippingService.SHIPPING_WINDOW_START`/`_END`, `shipping-service`'s own
-container timezone - confirmed live to be UTC, not the host's). Outside that
+`shipping-service` only accepts orders between 08:00-20:00
+(`ShippingService.SHIPPING_WINDOW_START`/`_END`) in the zone the chart sets
+as the container's `TZ` (`shippingService.timeZone`, default
+America/Toronto). Without that the container clock would be UTC. Outside that
 window every order will complete the saga up through `INVENTORY_SUCCESS` and
 then get `SHIPPING_FAILURE`, reverting inventory - again, correct behavior,
 just worth knowing before reading "everything failed" as a bug.
