@@ -1,3 +1,4 @@
+{{- if .Values.jaeger.enabled -}}
 # Distributed tracing across the Kafka saga (#46). A single jaegertracing/
 # all-in-one Deployment: collector, in-memory storage, query API, and UI all
 # in one process - order-service, order-service-vt, inventory-service, and
@@ -74,3 +75,4 @@ spec:
     - name: ui
       port: {{ .Values.jaeger.uiPort }}
       targetPort: {{ .Values.jaeger.uiPort }}
+{{- end }}
