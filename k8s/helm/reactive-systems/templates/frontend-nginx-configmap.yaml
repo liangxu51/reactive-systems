@@ -14,6 +14,10 @@ metadata:
     {{- include "reactive-systems.labels" . | nindent 4 }}
 data:
   nginx.conf: |
+    # Unprivileged (#134): nginx runs as uid 101, so it listens on 8080, not 80,
+    # and writes its pid file to /tmp. This file replaces the image's whole
+    # nginx.conf, including the stock /tmp pid setting.
+    pid /tmp/nginx.pid;
     worker_processes  1;
 
     events {
@@ -22,7 +26,7 @@ data:
 
     http {
         server {
-            listen 80;
+            listen {{ .Values.frontend.containerPort }};
             server_name  localhost;
 
             root   /usr/share/nginx/html;
