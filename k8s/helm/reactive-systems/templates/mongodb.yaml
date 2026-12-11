@@ -143,10 +143,40 @@ spec:
                 secretKeyRef:
                   name: mongo-credentials
                   key: monitor-password
+          volumeMounts:
+            - name: mongo-init-scratch
+              mountPath: /run/mongo-init
           command:
             - sh
             - -c
             - |
+              # Passwords never go on a command line (#112): anyone who can
+              # list processes on the node sees argv (ps, /proc/<pid>/cmdline),
+              # while this container's environment is readable only by its own
+              # user. mongo_js runs the JavaScript on its stdin as a script
+              # file on the memory-backed /run/mongo-init volume, deleted right
+              # after; --as-root authenticates as root inside the script first.
+              # printf is a shell builtin, so writing the file adds nothing to
+              # argv either. A file rather than `| mongo`: the legacy shell
+              # reads stdin line by line, so an `else` on its own line becomes
+              # a syntax error, and it reads /dev/stdin as an empty script.
+              mongo_js() {
+                script=/run/mongo-init/script.js
+                (
+                  umask 077
+                  {
+                    if [ "$1" = --as-root ]; then
+                      printf "db.getSiblingDB('admin').auth('%s', '%s');\n" "$ROOT_USERNAME" "$ROOT_PASSWORD"
+                    fi
+                    cat
+                  } > "$script"
+                )
+                mongo --host localhost --quiet "$script"
+                status=$?
+                rm -f "$script"
+                return $status
+              }
+
               if [ "$(hostname)" != "mongo-db-0" ]; then
                 echo "not mongo-db-0, nothing to bootstrap here"
                 sleep infinity
@@ -211,7 +241,7 @@ spec:
               # "requires authentication" - so root is created via the
               # exception here, then used to authenticate for everything
               # after, including adding the remaining members below.
-              mongo --host localhost --eval "
+              mongo_js <<EOF
                 try {
                   db.getSiblingDB('admin').createUser({
                     user: '$ROOT_USERNAME',
@@ -222,7 +252,7 @@ spec:
                 } catch (e) {
                   print('root user bootstrap skipped (already provisioned): ' + e);
                 }
-              "
+              EOF
 
               # Add the remaining members one at a time, each only once
               # it's actually reachable. Each addition is what lets THAT
@@ -239,17 +269,17 @@ spec:
               until mongo --host mongo-db-{{ $i }}.{{ $.Values.mongodb.serviceName }}.{{ $.Release.Namespace }}.svc.cluster.local --quiet --eval "print('ok')" >/dev/null 2>&1; do
                 echo waiting for mongo-db-{{ $i }}; sleep 2;
               done
-              mongo --host localhost -u "$ROOT_USERNAME" -p "$ROOT_PASSWORD" --authenticationDatabase admin --quiet --eval "
+              mongo_js --as-root <<EOF
                 if (rs.conf().members.some(m => m.host === 'mongo-db-{{ $i }}.{{ $.Values.mongodb.serviceName }}.{{ $.Release.Namespace }}.svc.cluster.local:27017')) {
                   print('mongo-db-{{ $i }} already a member');
                 } else {
                   rs.add('mongo-db-{{ $i }}.{{ $.Values.mongodb.serviceName }}.{{ $.Release.Namespace }}.svc.cluster.local:27017');
                 }
-              "
+              EOF
               {{- end }}
               {{- end }}
 
-              mongo --host localhost -u "$ROOT_USERNAME" -p "$ROOT_PASSWORD" --authenticationDatabase admin --eval "
+              mongo_js --as-root <<EOF
                 try {
                   db.getSiblingDB('admin').createUser({
                     user: '$APP_USERNAME',
@@ -260,12 +290,12 @@ spec:
                 } catch (e) {
                   print('app user bootstrap skipped (already provisioned): ' + e);
                 }
-              "
+              EOF
 
               # Built-in 'backup' role (not readWrite/root) - exactly what
               # mongodump needs (see templates/mongo-backup.yaml) and nothing
               # more.
-              mongo --host localhost -u "$ROOT_USERNAME" -p "$ROOT_PASSWORD" --authenticationDatabase admin --eval "
+              mongo_js --as-root <<EOF
                 try {
                   db.getSiblingDB('admin').createUser({
                     user: '$BACKUP_USERNAME',
@@ -276,12 +306,12 @@ spec:
                 } catch (e) {
                   print('backup user bootstrap skipped (already provisioned): ' + e);
                 }
-              "
+              EOF
 
               # Built-in 'clusterMonitor' role (not readWrite/root) - exactly
               # what mongodb_exporter needs to read rs.status()/serverStatus()
               # (#55, see templates/mongodb-exporter.yaml) and nothing more.
-              mongo --host localhost -u "$ROOT_USERNAME" -p "$ROOT_PASSWORD" --authenticationDatabase admin --eval "
+              mongo_js --as-root <<EOF
                 try {
                   db.getSiblingDB('admin').createUser({
                     user: '$MONITOR_USERNAME',
@@ -292,10 +322,16 @@ spec:
                 } catch (e) {
                   print('monitor user bootstrap skipped (already provisioned): ' + e);
                 }
-              "
+              EOF
 
               sleep infinity
       volumes:
+        # Holds mongo-init's script files, which carry passwords while a
+        # step runs (#112). Memory-backed so they never reach the node's disk.
+        - name: mongo-init-scratch
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
         - name: keyfile-secret
           secret:
             secretName: mongo-credentials
