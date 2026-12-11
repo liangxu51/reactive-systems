@@ -62,6 +62,16 @@ manifests:
         chartPath: k8s/helm/reactive-systems
         namespace: reactive-systems
         createNamespace: true
+        # Profiles below add their keys here and to setValueTemplates one by
+        # one, with patches, rather than redefining this release: a profile
+        # that replaces the release discards every earlier profile's patches,
+        # so combining them (prod-like's values-prod.yaml, app-only,
+        # order-service-java) silently lost settings (#161). setValues needs
+        # one real entry for those patches to land in - Skaffold drops an
+        # empty map - so it spells out the chart's default order-service
+        # variant, which order-service-java switches off.
+        setValues:
+          orderServiceCs.enabled: "true"
         # Skaffold tags each image with a content hash, so the chart has to be
         # told the tag it just built rather than falling back to appVersion.
         # Without this the cluster keeps serving whatever :0.0.6 happened to
@@ -91,11 +101,25 @@ deploy:
 # and nothing it can't change in place moves. Written as an allowlist: a deny
 # rule for just the pod template made Skaffold label volumeClaimTemplates
 # instead, which StatefulSets forbid changing, so every upgrade failed.
-# Deployments keep the default: Skaffold's status check and log streaming
-# find their pods by the label, and their pods restart cheaply.
+# Deployments and DaemonSets get the same rule (#162): their pod templates
+# changing on every run restarted all of them at once - about 20 on the
+# prod-like cluster, enough to wedge its container runtime on a slow disk.
+# Now only workloads whose spec really changed (a new image tag, values or
+# template) roll. Skaffold still finds them for its status check and log
+# streaming: it tracks the deployed objects and matches pods by image.
 resourceSelector:
   allow:
     - groupKind: StatefulSet.apps
+      image:
+        - .*
+      labels:
+        - .metadata.labels
+    - groupKind: Deployment.apps
+      image:
+        - .*
+      labels:
+        - .metadata.labels
+    - groupKind: DaemonSet.apps
       image:
         - .*
       labels:
@@ -123,27 +147,19 @@ profiles:
                 - order-service/src/main/**
                 - order-service/pom.xml
                 - order-service/Dockerfile
-    manifests:
-      helm:
-        releases:
-          - name: reactive-systems
-            chartPath: k8s/helm/reactive-systems
-            namespace: reactive-systems
-            createNamespace: true
-            setValues:
-              orderService.enabled: "true"
-              orderServiceCs.enabled: "false"
-            setValueTemplates:
-              orderService.image.repository: "{{.IMAGE_REPO_order_service}}"
-              orderService.image.tag: "{{.IMAGE_TAG_order_service}}"
-              inventoryService.image.repository: "{{.IMAGE_REPO_inventory_service}}"
-              inventoryService.image.tag: "{{.IMAGE_TAG_inventory_service}}"
-              shippingService.image.repository: "{{.IMAGE_REPO_shipping_service}}"
-              shippingService.image.tag: "{{.IMAGE_TAG_shipping_service}}"
-              frontend.image.repository: "{{.IMAGE_REPO_frontend}}"
-              frontend.image.tag: "{{.IMAGE_TAG_frontend}}"
-              apiGateway.image.repository: "{{.IMAGE_REPO_api_gateway}}"
-              apiGateway.image.tag: "{{.IMAGE_TAG_api_gateway}}"
+      # Patches, not a redefined release - see setValues above (#161).
+      - op: add
+        path: /manifests/helm/releases/0/setValues/orderService.enabled
+        value: "true"
+      - op: add
+        path: /manifests/helm/releases/0/setValues/orderServiceCs.enabled
+        value: "false"
+      - op: add
+        path: /manifests/helm/releases/0/setValueTemplates/orderService.image.repository
+        value: "{{.IMAGE_REPO_order_service}}"
+      - op: add
+        path: /manifests/helm/releases/0/setValueTemplates/orderService.image.tag
+        value: "{{.IMAGE_TAG_order_service}}"
 
   # The production overlay (values-prod.yaml, #131) on the prod-like minikube
   # cluster, which k8s/prod-like/up.sh creates with Calico, Envoy Gateway and
@@ -183,26 +199,17 @@ profiles:
   # exporters). They are the bulk of a cold install and are rarely what you are
   # iterating on; drop them when you want the app topology and a fast loop.
   - name: app-only
-    manifests:
-      helm:
-        releases:
-          - name: reactive-systems
-            chartPath: k8s/helm/reactive-systems
-            namespace: reactive-systems
-            createNamespace: true
-            setValues:
-              kube-prometheus-stack.enabled: "false"
-              loki.enabled: "false"
-              promtail.enabled: "false"
-              jaeger.enabled: "false"
-            setValueTemplates:
-              inventoryService.image.repository: "{{.IMAGE_REPO_inventory_service}}"
-              inventoryService.image.tag: "{{.IMAGE_TAG_inventory_service}}"
-              shippingService.image.repository: "{{.IMAGE_REPO_shipping_service}}"
-              shippingService.image.tag: "{{.IMAGE_TAG_shipping_service}}"
-              orderServiceCs.image.repository: "{{.IMAGE_REPO_order_service_cs}}"
-              orderServiceCs.image.tag: "{{.IMAGE_TAG_order_service_cs}}"
-              frontend.image.repository: "{{.IMAGE_REPO_frontend}}"
-              frontend.image.tag: "{{.IMAGE_TAG_frontend}}"
-              apiGateway.image.repository: "{{.IMAGE_REPO_api_gateway}}"
-              apiGateway.image.tag: "{{.IMAGE_TAG_api_gateway}}"
+    # Patches, not a redefined release - see setValues above (#161).
+    patches:
+      - op: add
+        path: /manifests/helm/releases/0/setValues/kube-prometheus-stack.enabled
+        value: "false"
+      - op: add
+        path: /manifests/helm/releases/0/setValues/loki.enabled
+        value: "false"
+      - op: add
+        path: /manifests/helm/releases/0/setValues/promtail.enabled
+        value: "false"
+      - op: add
+        path: /manifests/helm/releases/0/setValues/jaeger.enabled
+        value: "false"
