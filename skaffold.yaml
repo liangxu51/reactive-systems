@@ -195,9 +195,12 @@ profiles:
                     echo "prod-like profile targets context '$SKAFFOLD_KUBE_CONTEXT', not prod-like;
                     run: skaffold run --kube-context prod-like" >&2; exit 1; }
 
-  # Skips the monitoring stack (kube-prometheus-stack, Loki, Jaeger and the
-  # exporters). They are the bulk of a cold install and are rarely what you are
-  # iterating on; drop them when you want the app topology and a fast loop.
+  # Skips the monitoring stack: kube-prometheus-stack (Prometheus, Grafana,
+  # Alertmanager), loki-stack (Loki and Promtail), Jaeger and the three
+  # exporters. They are the bulk of a cold install and are rarely what you
+  # are iterating on; drop them when you want the app topology and a fast
+  # loop. order-service-cs keeps its OTLP endpoint and just fails to export
+  # traces while Jaeger is absent.
   - name: app-only
     # Patches, not a redefined release - see setValues above (#161).
     patches:
@@ -205,11 +208,17 @@ profiles:
         path: /manifests/helm/releases/0/setValues/kube-prometheus-stack.enabled
         value: "false"
       - op: add
-        path: /manifests/helm/releases/0/setValues/loki.enabled
-        value: "false"
-      - op: add
-        path: /manifests/helm/releases/0/setValues/promtail.enabled
+        path: /manifests/helm/releases/0/setValues/loki-stack.enabled
         value: "false"
       - op: add
         path: /manifests/helm/releases/0/setValues/jaeger.enabled
+        value: "false"
+      - op: add
+        path: /manifests/helm/releases/0/setValues/kafkaExporter.enabled
+        value: "false"
+      - op: add
+        path: /manifests/helm/releases/0/setValues/kafkaLagExporter.enabled
+        value: "false"
+      - op: add
+        path: /manifests/helm/releases/0/setValues/mongodbExporter.enabled
         value: "false"

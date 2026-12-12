@@ -1,3 +1,4 @@
+{{- if .Values.kafkaLagExporter.enabled -}}
 # Consumer lag monitoring (#44). kafka-lag-exporter polls each consumer
 # group's committed offsets (__consumer_offsets) against the brokers' own
 # log-end-offsets and exposes the difference as Prometheus metrics - this
@@ -47,8 +48,9 @@ spec:
         # needed - a ConfigMap-only change otherwise leaves the running pod
         # on its old config indefinitely. Hashes the values feeding this
         # file's ConfigMap, not the file itself (self-including via
-        # $.Template.BasePath recurses infinitely).
-        checksum/config: {{ dict "kafkaLagExporter" .Values.kafkaLagExporter "kafka" .Values.kafka | toYaml | sha256sum }}
+        # $.Template.BasePath recurses infinitely). enabled is left out: it
+        # doesn't feed the ConfigMap, and adding it (#155) shouldn't roll.
+        checksum/config: {{ dict "kafkaLagExporter" (omit .Values.kafkaLagExporter "enabled") "kafka" .Values.kafka | toYaml | sha256sum }}
     spec:
       initContainers:
         - name: wait-for-kafka
@@ -115,3 +117,4 @@ spec:
     - name: metrics
       port: {{ .Values.kafkaLagExporter.port }}
       targetPort: {{ .Values.kafkaLagExporter.port }}
+{{- end }}

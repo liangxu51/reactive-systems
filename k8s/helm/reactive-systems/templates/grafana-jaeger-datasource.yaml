@@ -5,7 +5,7 @@
 # chart README's "Centralized logging" section for the two-sidecars
 # explanation). Jaeger's all-in-one image serves its query API on the same
 # port as its UI (jaeger.uiPort), so no separate query Service is needed.
-{{- if index .Values "kube-prometheus-stack" "enabled" }}
+{{- if and (index .Values "kube-prometheus-stack" "enabled") .Values.jaeger.enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

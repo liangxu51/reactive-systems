@@ -288,6 +288,8 @@ shippingService:
 # covers every consumer group's lag (including shipping-service's, which has
 # no HTTP port of its own to scrape) without needing any app-side changes.
 kafkaLagExporter:
+  # Off in Skaffold's app-only profile (#155).
+  enabled: true
   image: seglo/kafka-lag-exporter:0.8.2
   port: 8000
   pollIntervalSeconds: 30
@@ -368,6 +370,8 @@ kube-prometheus-stack:
 # instance covers the whole 3-member rs0 replica set (queries rs.status()
 # against any reachable member), so this isn't one-per-pod.
 mongodbExporter:
+  # Off in Skaffold's app-only profile (#155).
+  enabled: true
   image: percona/mongodb_exporter:0.44
   port: 9216
 
@@ -377,6 +381,8 @@ mongodbExporter:
 # the existing PLAINTEXT listener, so it needs zero changes to kafka.yaml's
 # StatefulSet (no JMX port/javaagent to inject).
 kafkaExporter:
+  # Off in Skaffold's app-only profile (#155).
+  enabled: true
   image: danielqsj/kafka-exporter:v1.7.0
   port: 9308
 
@@ -483,6 +489,8 @@ loki-stack:
 # all-in-one Deployment (collector + in-memory storage + query API + UI),
 # see templates/jaeger.yaml.
 jaeger:
+  # Off in Skaffold's app-only profile (#155).
+  enabled: true
   image: jaegertracing/all-in-one:1.60
   otlpGrpcPort: 4317
   otlpHttpPort: 4318

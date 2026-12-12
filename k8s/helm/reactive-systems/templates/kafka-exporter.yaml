@@ -1,3 +1,4 @@
+{{- if .Values.kafkaExporter.enabled -}}
 # Kafka broker-level visibility (#55) - see values.yaml's kafkaExporter
 # comment. Talks the Kafka wire protocol directly against the existing
 # PLAINTEXT listener (kafka.yaml), so unlike a JMX-based exporter this
@@ -61,3 +62,4 @@ spec:
     - name: metrics
       port: {{ .Values.kafkaExporter.port }}
       targetPort: {{ .Values.kafkaExporter.port }}
+{{- end }}

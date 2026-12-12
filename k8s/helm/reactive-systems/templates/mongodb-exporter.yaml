@@ -1,3 +1,4 @@
+{{- if .Values.mongodbExporter.enabled -}}
 # MongoDB replica-set visibility (#55) - see values.yaml's mongodbExporter
 # comment. One exporter instance, not one per mongo-db pod: mongodb_exporter
 # queries rs.status()/serverStatus() against a single reachable member and
@@ -96,3 +97,4 @@ spec:
     - name: metrics
       port: {{ .Values.mongodbExporter.port }}
       targetPort: {{ .Values.mongodbExporter.port }}
+{{- end }}
